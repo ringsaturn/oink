@@ -6,6 +6,24 @@ sites keep the `github.com/pgsty/oink` module path instead of moving to a
 `/v2` path. Version 1.6.0 retired several in this way, and 1.8.0 replaces
 the `social` shortcode of 1.7.0 with a callout. A patch release only fixes.
 
+## Unreleased
+
+### Added
+
+- **Protomaps basemaps for `map` fences.** `params.map.protomaps.url` takes an
+  https:// PMTiles archive (a path ending in `.pmtiles`) or a `{z}/{x}/{y}`
+  vector-tile template such as the Protomaps API, in place of raster `tiles`.
+  The vendored protomaps-leaflet `5.1.0` draws it on the existing Leaflet map,
+  so markers, popups, keyboard use and click-to-load stay as they are; it loads
+  after Leaflet and only on sites that configure it. `flavor` and
+  `dark_flavor` (light, dark, white, grayscale, black; default light and
+  dark) follow the color mode, `lang` picks label names and defaults to the
+  site language (Chinese as `zh-Hans` or `zh-Hant`), and `max_data_zoom`
+  (default 15) is the deepest zoom the tiles hold. `attribution` is still
+  required. A basemap whose first tiles all fail hides the canvas and keeps
+  the place list, as raster tiles do; setting both `tiles` and
+  `protomaps.url` warns and uses Protomaps.
+
 ## [1.9.0] — 2026-12-05
 
 Sites can publish multiple editions and audience spaces in one Hugo build.
