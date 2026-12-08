@@ -13,7 +13,9 @@
        self-hosted extract or the Protomaps API. `flavor` and `dark_flavor`
        name the basemap's light and dark looks, `lang` picks label names
        (default: the site language), and `max_data_zoom` is the deepest zoom
-       the tiles hold. It replaces `tiles`; `attribution` is still required.
+       the tiles hold. It replaces `tiles`, which then returns as
+       `<url>#<flavor>` (and `darkTiles` likewise) for js/map-protomaps.js;
+       `attribution` is still required.
        Returns dict: enable, tiles, darkTiles, attribution, attributionUrl,
        subdomains, maxZoom, loading, protomaps (empty, or url, flavor,
        darkFlavor, lang, maxDataZoom). */ -}}
@@ -134,17 +136,22 @@
         {{- warnf "params.map.protomaps.url must be a string; got %v; ignoring it" $rawUrl -}}
       {{- else if strings.TrimSpace $rawUrl -}}
         {{- $raw := strings.TrimSpace $rawUrl -}}
-        {{- /* protomaps-leaflet reads a URL whose path ends in .pmtiles as an
-               archive and anything else as a template; it fills only {z},
-               {x} and {y}, so no other placeholder may appear, and none in
-               the host. */ -}}
-        {{- $path := index (split (index (split $raw "#") 0) "?") 0 -}}
-        {{- $archive := strings.HasSuffix (lower $path) ".pmtiles" -}}
+        {{- /* protomaps-leaflet reads a URL whose path ends in .pmtiles,
+               case-sensitively, as an archive and anything else as a
+               template; it fills only {z}, {x} and {y}, so no other
+               placeholder may appear, and none in the host. The runtime
+               marks a flavor with a fragment, so the URL may carry none. */ -}}
+        {{- $path := index (split $raw "?") 0 -}}
+        {{- $archive := strings.HasSuffix $path ".pmtiles" -}}
         {{- $probe := $raw -}}
         {{- range slice "{z}" "{x}" "{y}" }}{{ $probe = replace $probe . "0" }}{{ end -}}
         {{- $hostBrace := false -}}
         {{- with findRE `(?i)^https://[^/?#]*` $raw 1 }}{{ $hostBrace = or (strings.Contains (index . 0) "{") (strings.Contains (index . 0) "}") }}{{ end -}}
-        {{- if or (strings.Contains $probe "{") (strings.Contains $probe "}") $hostBrace -}}
+        {{- if strings.Contains $raw "#" -}}
+          {{- warnf "params.map.protomaps.url may not carry a #fragment; got %q; ignoring it" $raw -}}
+        {{- else if and (not $archive) (strings.HasSuffix (lower $path) ".pmtiles") -}}
+          {{- warnf "params.map.protomaps.url must end in a lowercase .pmtiles, which is how the renderer recognizes an archive; got %q; ignoring it" $raw -}}
+        {{- else if or (strings.Contains $probe "{") (strings.Contains $probe "}") $hostBrace -}}
           {{- warnf "params.map.protomaps.url may use only {z}, {x} and {y}, and only in the path; got %q; ignoring it" $raw -}}
         {{- else -}}
           {{- $url := partial "content/url.html" (dict "label" "params.map" "parameter" "protomaps.url" "position" "site configuration" "value" $probe "kind" "web") -}}
@@ -210,11 +217,13 @@
     {{- if or $tiles $darkTiles -}}
       {{- warnf "params.map.protomaps.url replaces params.map.tiles and dark_tiles; ignoring the raster tiles" -}}
     {{- end -}}
-    {{- $tiles = "" -}}
-    {{- $darkTiles = "" -}}
+    {{- /* The runtime's light and dark "tiles" name the vector source and
+           a flavor; js/map-protomaps.js reads them back. */ -}}
+    {{- $tiles = printf "%s#%s" $protomaps.url $protomaps.flavor -}}
+    {{- $darkTiles = cond (ne $protomaps.darkFlavor "") (printf "%s#%s" $protomaps.url $protomaps.darkFlavor) "" -}}
     {{- $subdomains = "" -}}
   {{- end -}}
-  {{- if not (and (or $tiles $protomaps) $attribution) -}}
+  {{- if not (and $tiles $attribution) -}}
     {{- warnf "params.map.enable requires params.map.tiles (an https:// template with {z}, {x} and {y}) or params.map.protomaps.url (an https:// .pmtiles archive or vector-tile template), and params.map.attribution; the theme names no tile service, so maps stay off and map fences show their place lists" -}}
     {{- $enabled = false -}}
     {{- $protomaps = dict -}}

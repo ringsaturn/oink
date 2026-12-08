@@ -4,6 +4,16 @@ import { build } from 'esbuild';
 import { readFile, writeFile, mkdir, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 
+// Packages whose npm tarball carries no license file: the text comes from the
+// upstream repository at the recorded commit, kept beside this script.
+const licenseFiles = {
+  pmtiles: { file: 'licenses/pmtiles.LICENSE', source: 'https://github.com/protomaps/PMTiles/blob/7f60940615abeb7f8ea0a655732b220cfa352c26/LICENSE' },
+  '@protomaps/basemaps': { file: 'licenses/protomaps-basemaps.LICENSE.md', source: 'https://github.com/protomaps/basemaps/blob/42ffaaa4a85a41bfcb23e43cc0f5b492a5eca123/LICENSE.md' },
+};
+// Packages whose published dist already inlines another package, which
+// esbuild therefore never sees as an input of its own.
+const inlined = { pmtiles: ['fflate'], rbush: ['quickselect'] };
+
 const common = { bundle: true, minify: true, target: 'es2022', legalComments: 'linked', metafile: true };
 await mkdir('out', { recursive: true });
 const builds = [
@@ -34,12 +44,22 @@ for (const [name, options] of builds) {
   await rm(`out/${name}`, { recursive: true, force: true });
   const result = await build({ ...common, ...options });
   const packages = new Map();
+  const dirs = [];
   for (const input of Object.keys(result.metafile.inputs)) {
     const match = input.match(/^(.*node_modules\/(?:@[^/]+\/)?[^/]+)\//);
-    if (!match) continue;
-    const dir = match[1];
+    if (match) dirs.push(match[1]);
+  }
+  for (let i = 0; i < dirs.length; i++) {
+    const dir = dirs[i];
     if (packages.has(dir)) continue;
     const pkg = JSON.parse(await readFile(path.join(dir, 'package.json'), 'utf8'));
+    for (const inner of inlined[pkg.name] || []) dirs.push(path.join('node_modules', inner));
+    const override = licenseFiles[pkg.name];
+    if (override) {
+      const text = `${path.basename(override.file)} (${override.source})\n${await readFile(override.file, 'utf8')}`;
+      packages.set(dir, { name: pkg.name, version: pkg.version, license: pkg.license, text });
+      continue;
+    }
     let files = (await readdir(dir)).filter(file => /^(licen[cs]e|copying|notice)(\.|$)/i.test(file)).sort();
     // format publishes its copyright and license reference in the README.
     if (!files.length) files = (await readdir(dir)).filter(file => /^readme(\.|$)/i.test(file));

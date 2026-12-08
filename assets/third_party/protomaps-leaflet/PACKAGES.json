@@ -1,0 +1,57 @@
+[
+  {
+    "name": "@mapbox/point-geometry",
+    "version": "1.1.0",
+    "license": "ISC"
+  },
+  {
+    "name": "@mapbox/vector-tile",
+    "version": "2.0.5",
+    "license": "BSD-3-Clause"
+  },
+  {
+    "name": "@protomaps/basemaps",
+    "version": "5.7.2",
+    "license": "BSD-3-Clause"
+  },
+  {
+    "name": "color2k",
+    "version": "2.0.3",
+    "license": "MIT"
+  },
+  {
+    "name": "fflate",
+    "version": "0.8.3",
+    "license": "MIT"
+  },
+  {
+    "name": "pbf",
+    "version": "4.0.2",
+    "license": "BSD-3-Clause"
+  },
+  {
+    "name": "pmtiles",
+    "version": "3.2.1",
+    "license": "BSD-3-Clause"
+  },
+  {
+    "name": "potpack",
+    "version": "1.0.2",
+    "license": "ISC"
+  },
+  {
+    "name": "protomaps-leaflet",
+    "version": "5.1.0",
+    "license": "BSD-3-Clause"
+  },
+  {
+    "name": "quickselect",
+    "version": "2.0.0",
+    "license": "ISC"
+  },
+  {
+    "name": "rbush",
+    "version": "3.0.1",
+    "license": "MIT"
+  }
+]
