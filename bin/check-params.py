@@ -254,6 +254,10 @@ INVALID_SITE_CASES = [
     ("map:\n  enable: true\n  attribution: Example\n  protomaps:\n    url: https://tiles.example.org/{z}/{x}/{y}.mvt?key={key}", "params.map.protomaps.url may use only {z}, {x} and {y}"),
     ("map:\n  enable: true\n  attribution: Example\n  protomaps:\n    url: https://{z}.example.org/{x}/{y}.mvt", "params.map.protomaps.url may use only {z}, {x} and {y}, and only in the path"),
     ("map:\n  enable: true\n  attribution: Example\n  protomaps:\n    url: https://tiles.example.org/{z}/world.pmtiles", "params.map.protomaps.url names a .pmtiles archive"),
+    # The renderer recognizes an archive by a lowercase suffix and reads it
+    # without range requests otherwise; the runtime owns the fragment.
+    ("map:\n  enable: true\n  attribution: Example\n  protomaps:\n    url: https://tiles.example.org/World.PMTILES", "params.map.protomaps.url must end in a lowercase .pmtiles"),
+    ("map:\n  enable: true\n  attribution: Example\n  protomaps:\n    url: https://tiles.example.org/world.pmtiles#v2", "params.map.protomaps.url may not carry a #fragment"),
     ("map:\n  enable: true\n  attribution: Example\n  protomaps:\n    url: https://tiles.example.org/world.pmtiles\n    flavor: sepia", "params.map.protomaps.flavor must be one of light, dark, white, grayscale, black"),
     ("map:\n  enable: true\n  attribution: Example\n  protomaps:\n    url: https://tiles.example.org/world.pmtiles\n    lang: 'zh Hans'", "params.map.protomaps.lang must be a language tag"),
     ("map:\n  enable: true\n  attribution: Example\n  protomaps:\n    url: https://tiles.example.org/world.pmtiles\n    max_data_zoom: 30", "params.map.protomaps.max_data_zoom must be a whole number from 1 to 22"),
@@ -689,11 +693,12 @@ def check_builds(hugo: str) -> list[str]:
                     # A complete map configuration, placeholders included, is silent.
                     require("params.map" not in output,
                             f"a complete params.map warned ({label}): {output[-400:]}", errors)
-                    # A Protomaps basemap publishes its renderer beside Leaflet
-                    # and names it in the page config; raster maps do neither.
+                    # A Protomaps basemap publishes its renderer in one script
+                    # with Leaflet and names it in the page config; raster maps
+                    # do neither.
                     vector = "protomaps:" in params
                     page = html or ""
-                    require(("third_party/protomaps-leaflet/" in page) == vector
+                    require(("js/chunks/leaflet-protomaps" in page) == vector
                             and ('"protomaps":{"' in page) == vector
                             and "third_party/leaflet/" in page,
                             f"params.map {'with' if vector else 'without'} protomaps published the wrong map engines ({label})",

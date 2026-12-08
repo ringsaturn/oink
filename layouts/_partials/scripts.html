@@ -194,15 +194,14 @@
   <link rel="stylesheet" href="{{ $leafletCSS.RelPermalink }}"
     {{- with $leafletCSS.Data.Integrity }} integrity="{{ . }}" crossorigin="anonymous"{{ end }}>
   {{ $leafletJS := resources.Get "third_party/leaflet/leaflet.js" -}}
+  {{/* A Protomaps basemap draws vector tiles on Leaflet's own canvas grid.
+       Its renderer and the theme's adapter (js/map-protomaps.js) publish in
+       one script with Leaflet, only on sites that configured it. */ -}}
+  {{ if $mapConfig.protomaps -}}
+    {{ $leafletJS = slice $leafletJS (resources.Get "third_party/protomaps-leaflet/protomaps-leaflet.min.js") (resources.Get "js/map-protomaps.js") | resources.Concat "js/chunks/leaflet-protomaps.js" -}}
+  {{ end -}}
   {{ if hugo.IsProduction }}{{ $leafletJS = $leafletJS | fingerprint }}{{ end -}}
   {{ $engines = merge $engines (dict "leaflet" (dict "src" $leafletJS.RelPermalink "integrity" ($leafletJS.Data.Integrity | default ""))) -}}
-  {{/* A Protomaps basemap draws vector tiles on Leaflet's own canvas grid;
-       its renderer loads after Leaflet, only on sites that configured it. */ -}}
-  {{ if $mapConfig.protomaps -}}
-    {{ $protomapsJS := resources.Get "third_party/protomaps-leaflet/protomaps-leaflet.min.js" -}}
-    {{ if hugo.IsProduction }}{{ $protomapsJS = $protomapsJS | fingerprint }}{{ end -}}
-    {{ $engines = merge $engines (dict "protomaps" (dict "src" $protomapsJS.RelPermalink "integrity" ($protomapsJS.Data.Integrity | default ""))) -}}
-  {{ end -}}
 {{ $mapClient := dict
   "tiles" $mapConfig.tiles "darkTiles" $mapConfig.darkTiles "attribution" $mapConfig.attribution
   "attributionUrl" $mapConfig.attributionUrl "subdomains" $mapConfig.subdomains
