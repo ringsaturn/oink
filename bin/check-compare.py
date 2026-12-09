@@ -26,7 +26,7 @@ PANE_RUNS = {
     'expo-geometry', 'filetree', 'image-zoom', 'landing', 'markmap', 'media', 'mermaid', 'palette-model',
     'plantuml', 'plantuml-browser', 'search-engine', 'surface-coordinator', 'swagger-init',
     'table-reader', 'tabs', 'redoc-frame', 'rich-copy', 'announcement', 'language-preference', 'language-suggest',
-    'ribbon-focus',
+    'ribbon-focus', 'map-protomaps',
 }
 HOST_ONLY = {'compare-scroll', 'compare-targets', 'document-compare'}
 # Every visible reader string is localized in Hugo and handed to the runtime.
