@@ -5,8 +5,8 @@
   "trees": [
     {
       "path": "assets/third_party",
-      "files": 133,
-      "sha256": "1cfb993689d3569a48d26cd0cd1b9584a9c9867ac47bd4de6c9431cee786c7d5"
+      "files": 134,
+      "sha256": "44e3456ebfa68081e207d8084647da3353d14bcfa954e40e0f803c9ca4902a10"
     },
     {
       "path": "static/webfonts",
