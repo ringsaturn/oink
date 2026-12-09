@@ -460,6 +460,22 @@
     return box;
   }
 
+  // An area's outline as {lat, lng} vertices, or null for a place. The
+  // build has validated them and unwrapped longitudes across the
+  // antimeridian; anything else is dropped here rather than drawn.
+  function areaOutline(place) {
+    var box = Array.isArray(place.box) && place.box.length === 2;
+    var raw = box ? place.box : place.polygon;
+    if (!Array.isArray(raw) || raw.length < (box ? 2 : 3)) return null;
+    var latlngs = [];
+    for (var i = 0; i < raw.length; i += 1) {
+      var vertex = raw[i];
+      if (!vertex || !Number.isFinite(vertex.lat) || !Number.isFinite(vertex.lng)) return null;
+      latlngs.push({ lat: vertex.lat, lng: vertex.lng });
+    }
+    return { box: box, latlngs: latlngs };
+  }
+
   function focusMapList(root) {
     var link = root.querySelector('.td-map__coords');
     if (link) link.focus({ preventScroll: true });
@@ -582,9 +598,20 @@
     if (site.darkTiles) watchTheme(tiles);
     var points = [];
     var markers = [];
+    // Every coordinate the map frames: places, and the corners or vertices
+    // of areas. Only places join a route.
+    var extent = [];
     places.forEach(function (place, index) {
       var point = [place.lat, place.lng];
-      points.push(point);
+      var outline = areaOutline(place);
+      if (outline) {
+        outline.latlngs.forEach(function (vertex) {
+          extent.push([vertex.lat, vertex.lng]);
+        });
+      } else {
+        points.push(point);
+        extent.push(point);
+      }
       var markerLabel = index + 1 + '. ' + place.name;
       var marker = L.marker(point, {
         title: place.name,
@@ -606,6 +633,20 @@
         }
       }
       if (typeof marker.on === 'function') marker.on('add', labelMarker);
+      if (outline) {
+        // Drawn under the markers; a click on the area opens its marker's
+        // popup, so the area and the list entry share one popup.
+        var shape = (outline.box ? L.rectangle : L.polygon)(outline.latlngs, {
+          className: 'td-map__area',
+          weight: 2,
+        });
+        if (typeof shape.on === 'function') {
+          shape.on('click', function () {
+            if (typeof marker.openPopup === 'function') marker.openPopup();
+          });
+        }
+        shape.addTo(map);
+      }
       marker.addTo(map);
       labelMarker();
       markers.push(marker);
@@ -688,18 +729,18 @@
       });
     }
     function frame() {
-      if (points.length === 1) {
-        map.setView(points[0], data.zoom || 15);
+      if (extent.length === 1) {
+        map.setView(extent[0], data.zoom || 15);
       } else if (data.zoom) {
-        var center = typeof L.latLngBounds === 'function' ? L.latLngBounds(points).getCenter() : null;
+        var center = typeof L.latLngBounds === 'function' ? L.latLngBounds(extent).getCenter() : null;
         if (center) {
           map.setView(center, data.zoom);
         } else {
-          map.fitBounds(points, { padding: [32, 32] });
+          map.fitBounds(extent, { padding: [32, 32] });
           map.setZoom(data.zoom);
         }
       } else {
-        map.fitBounds(points, { padding: [32, 32], maxZoom: 16 });
+        map.fitBounds(extent, { padding: [32, 32], maxZoom: 16 });
       }
     }
     function hasBox() {

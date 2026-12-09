@@ -179,6 +179,13 @@
   stroke-opacity: 0.75;
 }
 
+.td-map .td-map__area {
+  stroke: var(--td-map-accent);
+  stroke-opacity: 0.85;
+  fill: var(--td-map-accent);
+  fill-opacity: 0.12;
+}
+
 .td-map .leaflet-popup-content-wrapper,
 .td-map .leaflet-popup-tip {
   background: var(--bs-body-bg);

@@ -29,6 +29,19 @@ the `social` shortcode of 1.7.0 with a callout. A patch release only fixes.
   inlined `fflate` and `quickselect` and carries license texts, not READMEs,
   for `pmtiles` and `@protomaps/basemaps`; setting both `tiles` and
   `protomaps.url` warns and uses Protomaps.
+- **Boxes and polygons in `map` fences.** A list entry may carry
+  `box: {south, west, north, east}` or `polygon: [[lat, lng], …]` (three or
+  more vertices; a closing vertex that repeats the first is optional) in
+  place of `lat` and `lng`. The map draws the outline in the accent color
+  under a numbered marker at its center (the box center, or the polygon's
+  centroid), so the list and the markers still match, and a click on the
+  area opens the same popup. The list prints the extent as
+  `south, west – north, east` and links it to openstreetmap.org. A box whose
+  `west` is greater than its `east`, and a polygon edge longer than 180° of
+  longitude, cross the antimeridian. Areas frame the map with their
+  outlines and stay off a `route`. An entry with more than one geometry, a
+  box with a missing, out-of-range or inverted side, and a polygon with a
+  bad vertex, fewer than three vertices or no area warn and are skipped.
 
 ## [1.9.0] — 2026-12-05
 

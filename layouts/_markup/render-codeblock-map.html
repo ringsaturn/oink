@@ -1,6 +1,7 @@
 {{- /* ```map {caption="…" route=true zoom=15 height="420px"} — a YAML or JSON
-       list of places. Each place: name (required), lat and lng (required
-       WGS 84 numbers), text, image, link. The numbered place list is the
+       list of places. Each place: name (required), one geometry (lat and
+       lng, WGS 84 numbers; box: {south, west, north, east}; or polygon: a
+       list of [lat, lng] pairs), text, image, link. The numbered place list is the
        content in every output; when params.map is complete, HTML adds an
        interactive map above it whose numbered markers match the list.
        Nothing is fetched at build time; tiles load in the reader's browser
@@ -59,7 +60,7 @@
     {{- $parsed = true -}}
   {{- end -}}
 {{- end -}}
-{{- $known := slice "name" "lat" "lng" "text" "image" "link" -}}
+{{- $known := slice "name" "lat" "lng" "box" "polygon" "text" "image" "link" -}}
 {{- $numeric := slice "float64" "int" "int64" "uint64" -}}
 {{- $places := slice -}}
 {{- range $index, $item := $items -}}
@@ -85,24 +86,164 @@
     {{- warnf "map: place %d requires a name at %s; skipping it" $n $position -}}
     {{- continue -}}
   {{- end -}}
-  {{- $lat := index $item "lat" -}}
-  {{- $lng := index $item "lng" -}}
-  {{- if not (and (in $numeric (printf "%T" $lat)) (in $numeric (printf "%T" $lng))) -}}
-    {{- warnf "map: place %q requires numeric lat and lng at %s; skipping it" $name $position -}}
+  {{- /* Exactly one geometry: a point (lat, lng), a box or a polygon. An
+         area keeps a numbered marker at its center so the list and the
+         markers still match; its longitudes are unwrapped across the
+         antimeridian for Leaflet, which does not wrap shapes. */ -}}
+  {{- $kinds := 0 -}}
+  {{- $kind := "point" -}}
+  {{- if or (isset $item "lat") (isset $item "lng") }}{{ $kinds = add $kinds 1 }}{{ end -}}
+  {{- if isset $item "box" }}{{ $kinds = add $kinds 1 }}{{ $kind = "box" }}{{ end -}}
+  {{- if isset $item "polygon" }}{{ $kinds = add $kinds 1 }}{{ $kind = "polygon" }}{{ end -}}
+  {{- if gt $kinds 1 -}}
+    {{- warnf "map: place %q must have only one of lat/lng, box and polygon at %s; skipping it" $name $position -}}
     {{- continue -}}
   {{- end -}}
-  {{- $latF := float $lat -}}
-  {{- $lngF := float $lng -}}
-  {{- /* Negated closed-interval check rejects NaN alongside ±Inf and out-of-range
-         numbers, because every IEEE 754 comparison with NaN is false. */ -}}
-  {{- if not (and (ge $latF -90.0) (le $latF 90.0) (ge $lngF -180.0) (le $lngF 180.0)) -}}
-    {{- warnf "map: place %q has lat %v and lng %v outside -90..90 and -180..180 at %s; skipping it" $name $lat $lng $position -}}
-    {{- continue -}}
+  {{- $latF := 0.0 -}}
+  {{- $lngF := 0.0 -}}
+  {{- $label := "" -}}
+  {{- $osm := "" -}}
+  {{- $area := dict -}}
+  {{- if eq $kind "point" -}}
+    {{- $lat := index $item "lat" -}}
+    {{- $lng := index $item "lng" -}}
+    {{- if not (and (in $numeric (printf "%T" $lat)) (in $numeric (printf "%T" $lng))) -}}
+      {{- warnf "map: place %q requires numeric lat and lng, a box or a polygon at %s; skipping it" $name $position -}}
+      {{- continue -}}
+    {{- end -}}
+    {{- $latF = float $lat -}}
+    {{- $lngF = float $lng -}}
+    {{- /* Negated closed-interval check rejects NaN alongside ±Inf and out-of-range
+           numbers, because every IEEE 754 comparison with NaN is false. */ -}}
+    {{- if not (and (ge $latF -90.0) (le $latF 90.0) (ge $lngF -180.0) (le $lngF 180.0)) -}}
+      {{- warnf "map: place %q has lat %v and lng %v outside -90..90 and -180..180 at %s; skipping it" $name $lat $lng $position -}}
+      {{- continue -}}
+    {{- end -}}
+    {{- $latStr := partial "content/map-degrees.html" $latF -}}
+    {{- $lngStr := partial "content/map-degrees.html" $lngF -}}
+    {{- $label = printf "%s, %s" $latStr $lngStr -}}
+    {{- $osm = printf "https://www.openstreetmap.org/?mlat=%s&mlon=%s#map=16/%s/%s" $latStr $lngStr $latStr $lngStr -}}
+  {{- else -}}
+    {{- $south := 0.0 }}{{ $north := 0.0 }}{{ $west := 0.0 }}{{ $east := 0.0 -}}
+    {{- if eq $kind "box" -}}
+      {{- $box := index $item "box" -}}
+      {{- $sides := slice "south" "west" "north" "east" -}}
+      {{- if not (reflect.IsMap $box) -}}
+        {{- warnf "map: place %q box must be a mapping of south, west, north and east at %s; skipping it" $name $position -}}
+        {{- continue -}}
+      {{- end -}}
+      {{- range $key, $_ := $box -}}
+        {{- if not (in $sides $key) }}{{ warnf "map: place %q box has unknown field %q at %s (allowed: %s); ignoring it" $name $key $position (delimit $sides ", ") }}{{ end -}}
+      {{- end -}}
+      {{- $typed := true -}}
+      {{- range $sides }}{{ if not (in $numeric (printf "%T" (index $box .))) }}{{ $typed = false }}{{ end }}{{ end -}}
+      {{- if not $typed -}}
+        {{- warnf "map: place %q box requires numeric south, west, north and east at %s; skipping it" $name $position -}}
+        {{- continue -}}
+      {{- end -}}
+      {{- $south = float (index $box "south") -}}
+      {{- $north = float (index $box "north") -}}
+      {{- $west = float (index $box "west") -}}
+      {{- $east = float (index $box "east") -}}
+      {{- if not (and (ge $south -90.0) (le $south 90.0) (ge $north -90.0) (le $north 90.0) (ge $west -180.0) (le $west 180.0) (ge $east -180.0) (le $east 180.0)) -}}
+        {{- warnf "map: place %q box has a side outside -90..90 and -180..180 at %s; skipping it" $name $position -}}
+        {{- continue -}}
+      {{- end -}}
+      {{- if not (lt $south $north) -}}
+        {{- warnf "map: place %q box south %v must be below north %v at %s; skipping it" $name $south $north $position -}}
+        {{- continue -}}
+      {{- end -}}
+      {{- if eq $west $east -}}
+        {{- warnf "map: place %q box west and east must differ at %s; skipping it" $name $position -}}
+        {{- continue -}}
+      {{- end -}}
+      {{- /* west greater than east crosses the antimeridian. */ -}}
+      {{- $eastU := cond (gt $west $east) (add $east 360.0) $east -}}
+      {{- $latF = div (add $south $north) 2.0 -}}
+      {{- $lngF = div (add $west $eastU) 2.0 -}}
+      {{- $area = dict "box" (slice (dict "lat" $south "lng" $west) (dict "lat" $north "lng" $eastU)) -}}
+    {{- else -}}
+      {{- $raw := index $item "polygon" -}}
+      {{- if not (reflect.IsSlice $raw) -}}
+        {{- warnf "map: place %q polygon must be a list of [lat, lng] pairs at %s; skipping it" $name $position -}}
+        {{- continue -}}
+      {{- end -}}
+      {{- $vertices := slice -}}
+      {{- $problem := "" -}}
+      {{- $prev := 0.0 -}}
+      {{- range $i, $vertex := $raw -}}
+        {{- if not (and (reflect.IsSlice $vertex) (eq (len $vertex) 2)) -}}
+          {{- $problem = printf "vertex %d is not a [lat, lng] pair" (add $i 1) }}{{ break -}}
+        {{- end -}}
+        {{- $a := index $vertex 0 }}{{ $b := index $vertex 1 -}}
+        {{- if not (and (in $numeric (printf "%T" $a)) (in $numeric (printf "%T" $b))) -}}
+          {{- $problem = printf "vertex %d requires numeric lat and lng" (add $i 1) }}{{ break -}}
+        {{- end -}}
+        {{- $vLat := float $a }}{{ $vLng := float $b -}}
+        {{- if not (and (ge $vLat -90.0) (le $vLat 90.0) (ge $vLng -180.0) (le $vLng 180.0)) -}}
+          {{- $problem = printf "vertex %d is outside -90..90 and -180..180" (add $i 1) }}{{ break -}}
+        {{- end -}}
+        {{- /* An edge is the shorter way round: a jump of more than 180°
+               crosses the antimeridian. */ -}}
+        {{- if gt $i 0 -}}
+          {{- if gt (sub $vLng $prev) 180.0 }}{{ $vLng = sub $vLng 360.0 }}{{ else if lt (sub $vLng $prev) -180.0 }}{{ $vLng = add $vLng 360.0 }}{{ end -}}
+        {{- end -}}
+        {{- $prev = $vLng -}}
+        {{- $vertices = $vertices | append (dict "lat" $vLat "lng" $vLng) -}}
+      {{- end -}}
+      {{- if $problem -}}
+        {{- warnf "map: place %q polygon %s at %s; skipping it" $name $problem $position -}}
+        {{- continue -}}
+      {{- end -}}
+      {{- /* A closing vertex that repeats the first one is optional. */ -}}
+      {{- $count := len $vertices -}}
+      {{- if and (gt $count 1) (eq (index $vertices 0).lat (index $vertices (sub $count 1)).lat) (eq (index $vertices 0).lng (index $vertices (sub $count 1)).lng) -}}
+        {{- $vertices = first (sub $count 1) $vertices -}}
+        {{- $count = sub $count 1 -}}
+      {{- end -}}
+      {{- if lt $count 3 -}}
+        {{- warnf "map: place %q polygon requires at least three vertices at %s; skipping it" $name $position -}}
+        {{- continue -}}
+      {{- end -}}
+      {{- /* Centroid by the shoelace formula, in degrees: x is lng, y is lat.
+             Vertices are {lat, lng} mappings, which Leaflet reads as LatLngs. */ -}}
+      {{- $twice := 0.0 }}{{ $sumX := 0.0 }}{{ $sumY := 0.0 -}}
+      {{- $lats := slice }}{{ $lngs := slice -}}
+      {{- range $i, $v := $vertices -}}
+        {{- $u := index $vertices (mod (add $i 1) $count) -}}
+        {{- $cross := sub (mul $v.lng $u.lat) (mul $u.lng $v.lat) -}}
+        {{- $twice = add $twice $cross -}}
+        {{- $sumX = add $sumX (mul (add $v.lng $u.lng) $cross) -}}
+        {{- $sumY = add $sumY (mul (add $v.lat $u.lat) $cross) -}}
+        {{- $lats = $lats | append $v.lat -}}
+        {{- $lngs = $lngs | append $v.lng -}}
+      {{- end -}}
+      {{- if lt (math.Abs $twice) 0.000000000001 -}}
+        {{- warnf "map: place %q polygon encloses no area at %s; skipping it" $name $position -}}
+        {{- continue -}}
+      {{- end -}}
+      {{- $latF = div $sumY (mul 3.0 $twice) -}}
+      {{- $lngF = div $sumX (mul 3.0 $twice) -}}
+      {{- $south = math.Min $lats }}{{ $north = math.Max $lats -}}
+      {{- $west = math.Min $lngs }}{{ $east = math.Max $lngs -}}
+      {{- $area = dict "polygon" $vertices -}}
+    {{- end -}}
+    {{- /* The list prints south, west – north, east in -180..180; the
+           OpenStreetMap link frames the same extent, as a box for a box. */ -}}
+    {{- $eastU := cond (lt $east $west) (add $east 360.0) $east -}}
+    {{- $westL := $west }}{{ $eastL := $east -}}
+    {{- if lt $westL -180.0 }}{{ $westL = add $westL 360.0 }}{{ end -}}
+    {{- if gt $eastL 180.0 }}{{ $eastL = sub $eastL 360.0 }}{{ end -}}
+    {{- $label = printf "%s, %s – %s, %s"
+      (partial "content/map-degrees.html" $south) (partial "content/map-degrees.html" $westL)
+      (partial "content/map-degrees.html" $north) (partial "content/map-degrees.html" $eastL) -}}
+    {{- $minLon := $west }}{{ $maxLon := $eastU -}}
+    {{- if lt $minLon -180.0 }}{{ $minLon = add $minLon 360.0 }}{{ $maxLon = add $maxLon 360.0 }}{{ end -}}
+    {{- $osm = printf "https://www.openstreetmap.org/?minlon=%s&minlat=%s&maxlon=%s&maxlat=%s%s"
+      (partial "content/map-degrees.html" $minLon) (partial "content/map-degrees.html" $south)
+      (partial "content/map-degrees.html" $maxLon) (partial "content/map-degrees.html" $north)
+      (cond (eq $kind "box") "&box=yes" "") -}}
   {{- end -}}
-  {{- $latStr := strings.TrimRight "." (strings.TrimRight "0" (printf "%.6f" $latF)) -}}
-  {{- if eq $latStr "-0" }}{{ $latStr = "0" }}{{ end -}}
-  {{- $lngStr := strings.TrimRight "." (strings.TrimRight "0" (printf "%.6f" $lngF)) -}}
-  {{- if eq $lngStr "-0" }}{{ $lngStr = "0" }}{{ end -}}
   {{- $text := "" -}}
   {{- $rawText := index $item "text" -}}
   {{- if ne $rawText nil -}}
@@ -133,7 +274,7 @@
     {{- $href = $link.href -}}
     {{- $hrefExternal = $link.external -}}
   {{- end -}}
-  {{- $places = $places | append (dict "name" $name "lat" $latF "lng" $lngF "latStr" $latStr "lngStr" $lngStr "label" (printf "%s, %s" $latStr $lngStr) "text" $text "thumb" $thumb "linkAttr" $linkAttr "href" $href "hrefExternal" $hrefExternal) -}}
+  {{- $places = $places | append (dict "name" $name "lat" $latF "lng" $lngF "label" $label "osm" $osm "area" $area "text" $text "thumb" $thumb "linkAttr" $linkAttr "href" $href "hrefExternal" $hrefExternal) -}}
 {{- end -}}
 {{- if and $parsed (not $places) }}{{ warnf "map: no valid place at %s; rendering nothing" $position }}{{ end -}}
 
@@ -149,7 +290,6 @@
 {{- $classes = $classes | append $policy.classes -}}
 {{- $rows := slice -}}
 {{- range $place := $places -}}
-  {{- $osm := printf "https://www.openstreetmap.org/?mlat=%s&mlon=%s#map=16/%s/%s" .latStr .lngStr .latStr .lngStr -}}
   {{- $nameHTML := htmlEscape .name -}}
   {{- with .href }}{{ $nameHTML = printf `<a href="%s"%s%s>%s</a>` (htmlEscape .) $place.linkAttr (cond $place.hrefExternal ` rel="external"` "") $nameHTML }}{{ end -}}
   {{- $thumbHTML := "" -}}
@@ -161,7 +301,7 @@
   {{- $row := printf `<li><span class="td-map__place"><span class="td-map__name">%s</span>%s <a class="td-map__coords" dir="ltr" href="%s" rel="external" title="%s">%s</a></span>%s</li>`
     $nameHTML
     (cond (ne .text "") (printf ` <span class="td-map__text">%s</span>` (htmlEscape .text)) "")
-    (htmlEscape $osm) (htmlEscape (T "ui_map_open_osm")) (htmlEscape .label) $thumbHTML -}}
+    (htmlEscape .osm) (htmlEscape (T "ui_map_open_osm")) (htmlEscape .label) $thumbHTML -}}
   {{- $rows = $rows | append $row -}}
 {{- end -}}
 {{- $html := "" -}}
@@ -175,6 +315,7 @@
   {{- $json := slice -}}
   {{- range $places -}}
     {{- $entry := dict "name" .name "lat" .lat "lng" .lng "text" .text "thumb" (.thumb.src | default "") "href" .href -}}
+    {{- $entry = merge $entry .area -}}
     {{- if and .thumb.src (gt (.thumb.width | default 0) 0) (gt (.thumb.height | default 0) 0) -}}
       {{- $entry = merge $entry (dict "thumbWidth" .thumb.width "thumbHeight" .thumb.height) -}}
     {{- end -}}
