@@ -819,33 +819,20 @@ test('areas draw under numbered center markers, frame their outlines, and stay o
     zoom: 0,
   });
   await page.due();
-  assert.deepEqual(page.calls.find((call) => call[0] === 'rectangle'), [
-    'rectangle',
-    [
-      [-10, 170],
-      [10, 190],
-    ],
-    'td-map__area',
-  ]);
-  assert.deepEqual(page.calls.find((call) => call[0] === 'polygon'), [
-    'polygon',
-    [
-      [35, 135],
-      [40, 140],
-      [30, 142],
-    ],
-    'td-map__area',
-  ]);
+  // Arrays built inside the sandbox have another realm's prototype: compare
+  // them as JSON, as the other tests do.
+  assert.equal(
+    JSON.stringify(page.calls.find((call) => call[0] === 'rectangle')),
+    JSON.stringify(['rectangle', [[-10, 170], [10, 190]], 'td-map__area']),
+  );
+  assert.equal(
+    JSON.stringify(page.calls.find((call) => call[0] === 'polygon')),
+    JSON.stringify(['polygon', [[35, 135], [40, 140], [30, 142]], 'td-map__area']),
+  );
   assert.equal(page.L._areas.length, 2, 'an outline with a bad vertex is not drawn');
-  assert.deepEqual(
-    page.calls.filter((call) => call[0] === 'marker').map((call) => call[1]),
-    [
-      [0, 180],
-      [35, 139],
-      [1, 2],
-      [35.68, 139.76],
-      [34.69, 135.5],
-    ],
+  assert.equal(
+    JSON.stringify(page.calls.filter((call) => call[0] === 'marker').map((call) => call[1])),
+    JSON.stringify([[0, 180], [35, 139], [1, 2], [35.68, 139.76], [34.69, 135.5]]),
     'every entry keeps its numbered marker',
   );
   assert.deepEqual(page.calls.find((call) => call[0] === 'route'), ['route', 3], 'areas stay off the route');
