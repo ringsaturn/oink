@@ -961,6 +961,19 @@ INVALID_CASES = (
     ("map-empty-list", '```map\n[]\n```\n', "no valid place"),
     ("map-percent-height", '```map {height="50%"}\n- {name: A, lat: 1, lng: 2}\n```\n', "height must be a positive"),
     ("map-zero-height", '```map {height="0px"}\n- {name: A, lat: 1, lng: 2}\n```\n', "height must be a positive"),
+    ("map-two-geometries", '```map\n- {name: A, lat: 1, lng: 2, box: {south: 0, west: 0, north: 1, east: 1}}\n- {name: B, lat: 1, lng: 2}\n```\n', "only one of lat/lng, box and polygon"),
+    ("map-box-not-mapping", '```map\n- {name: A, box: [0, 0, 1, 1]}\n- {name: B, lat: 1, lng: 2}\n```\n', "box must be a mapping"),
+    ("map-box-missing-side", '```map\n- {name: A, box: {south: 0, west: 0, north: 1}}\n- {name: B, lat: 1, lng: 2}\n```\n', "box requires numeric south, west, north and east"),
+    ("map-box-unknown-side", '```map\n- {name: A, box: {south: 0, west: 0, north: 1, east: 1, top: 2}}\n```\n', "box has unknown field"),
+    ("map-box-range", '```map\n- {name: A, box: {south: 0, west: 0, north: 95, east: 1}}\n- {name: B, lat: 1, lng: 2}\n```\n', "box has a side outside"),
+    ("map-box-order", '```map\n- {name: A, box: {south: 5, west: 0, north: 1, east: 1}}\n- {name: B, lat: 1, lng: 2}\n```\n', "must be below north"),
+    ("map-box-zero-width", '```map\n- {name: A, box: {south: 0, west: 3, north: 1, east: 3}}\n- {name: B, lat: 1, lng: 2}\n```\n', "west and east must differ"),
+    ("map-polygon-not-list", '```map\n- {name: A, polygon: {lat: 1}}\n- {name: B, lat: 1, lng: 2}\n```\n', "polygon must be a list"),
+    ("map-polygon-pair", '```map\n- {name: A, polygon: [[0, 0], [1], [2, 2]]}\n- {name: B, lat: 1, lng: 2}\n```\n', "vertex 2 is not a [lat, lng] pair"),
+    ("map-polygon-string", '```map\n- {name: A, polygon: [[0, 0], [1, "1"], [2, 0]]}\n- {name: B, lat: 1, lng: 2}\n```\n', "vertex 2 requires numeric lat and lng"),
+    ("map-polygon-range", '```map\n- {name: A, polygon: [[0, 0], [1, 190], [2, 0]]}\n- {name: B, lat: 1, lng: 2}\n```\n', "vertex 2 is outside"),
+    ("map-polygon-short", '```map\n- {name: A, polygon: [[0, 0], [1, 1], [0, 0]]}\n- {name: B, lat: 1, lng: 2}\n```\n', "at least three vertices"),
+    ("map-polygon-flat", '```map\n- {name: A, polygon: [[0, 0], [1, 1], [2, 2]]}\n- {name: B, lat: 1, lng: 2}\n```\n', "encloses no area"),
 )
 
 

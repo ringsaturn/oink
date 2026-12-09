@@ -619,7 +619,7 @@
 "url": "https://example.org/fixtures/social/"
 },
 {
-"description": "Regression fixtures for the map data fence — the place list, an interactive map on a configured site, a route, and a single place.",
+"description": "Regression fixtures for the map data fence — the place list, an interactive map on a configured site, a route, a single place, and areas.",
 "id": "/fixtures/map/",
 "kind": "page",
 "markdown": "https://example.org/fixtures/map/index.md",

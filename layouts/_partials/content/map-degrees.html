@@ -1,0 +1,5 @@
+{{- /* A WGS 84 degree value as a map fence's place list prints it: at most six
+       decimals, trailing zeros dropped, never "-0". */ -}}
+{{- $text := strings.TrimRight "." (strings.TrimRight "0" (printf "%.6f" (float .))) -}}
+{{- if eq $text "-0" }}{{ $text = "0" }}{{ end -}}
+{{- return $text -}}

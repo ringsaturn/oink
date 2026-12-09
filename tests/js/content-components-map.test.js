@@ -6,7 +6,8 @@
 // switch live, failing dark tiles fall back to light ones, tile failure hides
 // the canvas once Leaflet finishes its event, touch disables single-finger
 // dragging until a mouse or pen enters, reduced motion disables animations,
-// keyboard-opened popups take and return focus, click-to-load defers engine
+// keyboard-opened popups take and return focus, boxes and polygons draw under
+// their markers and frame the map, click-to-load defers engine
 // loading until clicked and focuses the map it loads, and hidden containers
 // frame once visible.
 // Rendered tiles belong to the documentation site's browser suite.
@@ -169,10 +170,26 @@ function stubLeaflet(calls, { touch = false } = {}) {
   };
   const chain = { addTo: () => chain };
   const markers = [];
+  function area(kind, latlngs, options) {
+    calls.push([kind, latlngs.map((v) => [v.lat, v.lng]), options.className]);
+    const listeners = new Map();
+    const shape = {
+      on(name, fn) {
+        listeners.set(name, fn);
+        return shape;
+      },
+      click: () => listeners.get('click')(),
+      addTo: () => shape,
+    };
+    areas.push(shape);
+    return shape;
+  }
+  const areas = [];
   const L = {
     Browser: { touch },
     _map: map,
     _markers: markers,
+    _areas: areas,
     _lastTileLayer: () => lastTileLayer,
     map(canvas, options) {
       calls.push(['map', options]);
@@ -265,6 +282,12 @@ function stubLeaflet(calls, { touch = false } = {}) {
     polyline(points) {
       calls.push(['route', points.length]);
       return chain;
+    },
+    rectangle(latlngs, options) {
+      return area('rectangle', latlngs, options);
+    },
+    polygon(latlngs, options) {
+      return area('polygon', latlngs, options);
     },
   };
   return L;
@@ -773,6 +796,73 @@ test('multiple places with explicit zoom call setView once and validate popup li
   const popups = page.calls.filter((call) => call[0] === 'popup');
   assert.equal(popups[0][2], '<a href="https://example.org/place" rel="external">External</a>');
   assert.equal(popups[1][2], '<strong>Unsafe</strong>', 'unsafe href and thumb are both dropped');
+});
+
+test('areas draw under numbered center markers, frame their outlines, and stay off the route', async () => {
+  const page = mount({
+    places: [
+      { name: 'Box', lat: 0, lng: 180, box: [{ lat: -10, lng: 170 }, { lat: 10, lng: 190 }], text: '', thumb: '', href: '' },
+      {
+        name: 'Triangle',
+        lat: 35,
+        lng: 139,
+        polygon: [{ lat: 35, lng: 135 }, { lat: 40, lng: 140 }, { lat: 30, lng: 142 }],
+        text: '',
+        thumb: '',
+        href: '',
+      },
+      { name: 'Broken', lat: 1, lng: 2, polygon: [{ lat: 1, lng: 2 }, { lat: null, lng: 3 }, { lat: 4, lng: 5 }] },
+      { name: 'Tokyo', lat: 35.68, lng: 139.76, text: '', thumb: '', href: '' },
+      { name: 'Osaka', lat: 34.69, lng: 135.5, text: '', thumb: '', href: '' },
+    ],
+    route: true,
+    zoom: 0,
+  });
+  await page.due();
+  assert.deepEqual(page.calls.find((call) => call[0] === 'rectangle'), [
+    'rectangle',
+    [
+      [-10, 170],
+      [10, 190],
+    ],
+    'td-map__area',
+  ]);
+  assert.deepEqual(page.calls.find((call) => call[0] === 'polygon'), [
+    'polygon',
+    [
+      [35, 135],
+      [40, 140],
+      [30, 142],
+    ],
+    'td-map__area',
+  ]);
+  assert.equal(page.L._areas.length, 2, 'an outline with a bad vertex is not drawn');
+  assert.deepEqual(
+    page.calls.filter((call) => call[0] === 'marker').map((call) => call[1]),
+    [
+      [0, 180],
+      [35, 139],
+      [1, 2],
+      [35.68, 139.76],
+      [34.69, 135.5],
+    ],
+    'every entry keeps its numbered marker',
+  );
+  assert.deepEqual(page.calls.find((call) => call[0] === 'route'), ['route', 3], 'areas stay off the route');
+  // 2 box corners + 3 vertices + 3 places (the broken outline frames as its marker).
+  assert.deepEqual(page.calls.at(-1), ['fitBounds', 8]);
+  page.L._areas[1].click();
+  assert.deepEqual(page.calls.at(-1), ['openPopup', 'Triangle'], 'a click on the area opens its marker popup');
+});
+
+test('a single area fits its outline instead of centering a zoom-15 view', async () => {
+  const page = mount({
+    places: [{ name: 'Box', lat: 35, lng: 135, box: [{ lat: 20, lng: 120 }, { lat: 50, lng: 150 }] }],
+    route: false,
+    zoom: 0,
+  });
+  await page.due();
+  assert.deepEqual(page.calls.at(-1), ['fitBounds', 2]);
 });
 
 test('a basemap add-on builds the layer in place of L.tileLayer and keeps its theme switch', async () => {
